@@ -15,51 +15,27 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify and package source PDF
+      - name: Verify and package original exam PDF
         shell: bash
         run: |
           set -euo pipefail
+          mkdir -p export
           test -f "هذا وطني - الصف الثاني عشر - دبلوم التعليم العام - 2025-2026 - ف1 - الامتحان.pdf"
           file "هذا وطني - الصف الثاني عشر - دبلوم التعليم العام - 2025-2026 - ف1 - الامتحان.pdf"
-          pdfinfo "هذا وطني - الصف الثاني عشر - دبلوم التعليم العام - 2025-2026 - ف1 - الامتحان.pdf" | head -20 || true
-          mkdir -p export
           cp -- "هذا وطني - الصف الثاني عشر - دبلوم التعليم العام - 2025-2026 - ف1 - الامتحان.pdf" export/
 
-      - name: Resolve the matching official answer-model download
+      - name: Download matching answer key
         shell: bash
         run: |
-          set +e
-          mkdir -p export/source
-          curl -L --retry 3 --retry-delay 2 --connect-timeout 20 --max-time 90             -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36"             "https://fileae.com/om/id=20030" -o export/source/answer-model-page.html
-          python - <<'PY'
-          from html.parser import HTMLParser
-          from pathlib import Path
-          import re
-          p=Path("export/source/answer-model-page.html")
-          if p.exists():
-              data=p.read_text(errors="replace")
-              class P(HTMLParser):
-                  def __init__(self):
-                      super().__init__(); self.links=[]
-                  def handle_starttag(self,tag,attrs):
-                      a=dict(attrs)
-                      for k in ("href","src","data-src","data-href"):
-                          v=a.get(k)
-                          if v and any(z in v.lower() for z in ("pdf","drive","download","file","20030","1768586849")):
-                              self.links.append((tag,k,v))
-              q=P(); q.feed(data)
-              for x in q.links: print("ANSWER_LINK",*x)
-              for x in re.findall(r'https?[^"\\s<>]+', data):
-                  if any(z in x.lower() for z in ("pdf","drive","download","20030","1768586849")):
-                      print("ANSWER_URL",x[:1000])
-              print("PAGE_BYTES",len(data))
-              print(data[:4000])
-          PY
+          set -euo pipefail
+          curl -fL --retry 4 --retry-all-errors --retry-delay 2 --connect-timeout 20 --max-time 180             -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36"             "https://fileae.com/download_grade_om/12/c10efd828e776a52dbd4e17c121f3241/1768586849.pdf"             -o "export/نموذج إجابة هذا وطني - الصف الثاني عشر - 2025-2026.pdf"
+          file export/*.pdf
+          pdfinfo "export/نموذج إجابة هذا وطني - الصف الثاني عشر - 2025-2026.pdf" | head -20
 
-      - name: Upload original and source diagnostics
+      - name: Upload exam and answer-key sources
         uses: actions/upload-artifact@v4
         with:
-          name: study-source-and-answer-discovery
-          path: export/
+          name: study-exam-and-answer-key
+          path: export/*.pdf
           if-no-files-found: error
           retention-days: 1
