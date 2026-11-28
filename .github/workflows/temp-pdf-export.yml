@@ -22,13 +22,13 @@ jobs:
           mkdir -p export/moe
           cp -- "هذا وطني - الصف الثاني عشر - دبلوم التعليم العام - 2025-2026 - ف1 - الامتحان.pdf" export/
 
-      - name: Retrieve official Ministry exam listing
+      - name: Retrieve Ministry detail records and PDF attachments
         shell: bash
         run: |
           set +e
-          for url in "https://home.moe.gov.om/ar/zawity/17" "https://home.moe.gov.om/ar/zawity/26"; do
-            name=$(echo "$url" | tr '/:' '__')
-            curl -L --retry 2 --connect-timeout 15 --max-time 90               -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36"               "$url" -o "export/moe/$name.html" -w "\nHTTP=%{http_code} SIZE=%{size_download} URL=%{url_effective}\n"
+          for path in "ar/zawity/662/show/986" "ar/zawity/606/show/974" "ar/zawity/639/show/948" "ar/zawity/658/show/987"; do
+            name=$(echo "$path" | tr '/' '_')
+            curl -L --retry 2 --connect-timeout 15 --max-time 90               -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36"               "https://home.moe.gov.om/$path" -o "export/moe/$name.html" -w "\nHTTP=%{http_code} SIZE=%{size_download} URL=%{url_effective}\n"
           done
           python - <<'PY'
           from pathlib import Path
@@ -37,8 +37,8 @@ jobs:
           for p in Path("export/moe").glob("*.html"):
               d=p.read_text(errors="replace")
               print("\nPAGE",p.name,"BYTES",len(d))
-              for m in re.finditer(r'.{0,120}(?:الدراسات الاجتماعية|هذا وطني|نموذج الإجابة|نموذج الإجابه).{0,250}',d):
-                  print("MATCH",re.sub(r'\\s+',' ',m.group(0))[:600])
+              for m in re.finditer(r'.{0,180}(?:هذا وطني|نموذج الإجابة|الدور الأول|الدور الثاني|PDF|pdf|download).{0,300}',d,re.I):
+                  print("MATCH",re.sub(r'\\s+',' ',m.group(0))[:800])
               class X(HTMLParser):
                   def __init__(self): super().__init__(); self.links=[]
                   def handle_starttag(self,t,a):
@@ -47,13 +47,15 @@ jobs:
                           if x.get(k): self.links.append((t,k,x[k]))
               x=X(); x.feed(d)
               for t,k,v in x.links:
-                  if any(z in v.lower() for z in ("pdf","download","file","zawity","api")): print("LINK",t,k,v[:900])
+                  print("LINK",t,k,v[:1200])
+              for v in re.findall(r'https?[^"\\s<>]+',d):
+                  if re.search(r'pdf|download|upload|file',v,re.I): print("URL",v[:1200])
           PY
 
-      - name: Upload sources and Ministry discovery
+      - name: Upload Ministry detail records
         uses: actions/upload-artifact@v4
         with:
-          name: study-source-and-ministry-links
+          name: ministry-detail-records
           path: export/
           if-no-files-found: error
           retention-days: 1
