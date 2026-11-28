@@ -1,0 +1,66 @@
+name: Temporary PDF page analysis
+on:
+  push:
+    branches:
+      - temp/split-unit-pdfs-20261128
+permissions:
+  contents: read
+jobs:
+  inspect-pdfs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Extract page text and contact sheets
+        run: |
+          python -m pip install --quiet pymupdf pillow
+          mkdir -p pdf-analysis
+          python - <<'PY'
+          import fitz, glob, os, json, math
+          paths = sorted(glob.glob("*.pdf"))
+          targets = [p for p in paths if p.startswith("مجمع كامل الوحدات بنموذج الاجابة 2026 معدل ومرتب")]
+          if len(targets) != 2:
+              raise SystemExit(f"Expected 2 source PDFs, found {len(targets)}: {targets}")
+          summary = []
+          for path in targets:
+              doc = fitz.open(path)
+              stem = os.path.splitext(os.path.basename(path))[0]
+              safe = "part1" if path.endswith("-1.pdf") else "part2"
+              txt_path = f"pdf-analysis/{safe}-pages.txt"
+              with open(txt_path, "w", encoding="utf-8") as out:
+                  out.write(f"FILE: {path}\nPAGES: {len(doc)}\n")
+                  for i, page in enumerate(doc):
+                      text = page.get_text("text", sort=True)
+                      out.write(f"\n{'='*32}\nPAGE {i+1}\n{'='*32}\n")
+                      out.write(text if text.strip() else "[NO TEXT EXTRACTED]")
+                      out.write("\n")
+              # Render contact sheets: 12 page thumbnails per image, page labels included.
+              thumbs = []
+              for i, page in enumerate(doc):
+                  pix = page.get_pixmap(matrix=fitz.Matrix(0.35,0.35), alpha=False)
+                  img = pix.pil_image()
+                  img.thumbnail((300, 420))
+                  thumbs.append((i+1, img.copy()))
+              from PIL import Image, ImageDraw
+              for batch_start in range(0, len(thumbs), 12):
+                  batch = thumbs[batch_start:batch_start+12]
+                  cell_w, cell_h, label_h = 310, 450, 24
+                  sheet = Image.new("RGB", (cell_w*3, (cell_h+label_h)*4), "white")
+                  draw = ImageDraw.Draw(sheet)
+                  for j, (page_no, im) in enumerate(batch):
+                      x, y = (j%3)*cell_w, (j//3)*(cell_h+label_h)
+                      draw.text((x+6,y+4), f"Page {page_no}", fill="black")
+                      sheet.paste(im, (x+5,y+label_h))
+                  sheet.save(f"pdf-analysis/{safe}-contact-{batch_start//12+1:02d}.jpg", quality=82)
+              summary.append({"file": path, "pages": len(doc), "text_chars": sum(len(p.get_text("text")) for p in doc)})
+          with open("pdf-analysis/summary.json","w",encoding="utf-8") as f:
+              json.dump(summary,f,ensure_ascii=False,indent=2)
+          print(json.dumps(summary,ensure_ascii=False,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pdf-page-analysis
+          path: pdf-analysis/
+          retention-days: 1
