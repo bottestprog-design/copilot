@@ -30,7 +30,8 @@ jobs:
           set -euo pipefail
           curl -fL --retry 4 --retry-all-errors --retry-delay 2 --connect-timeout 20 --max-time 180             -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36"             "https://fileae.com/download_grade_om/12/c10efd828e776a52dbd4e17c121f3241/1768586849.pdf"             -o "export/نموذج إجابة هذا وطني - الصف الثاني عشر - 2025-2026.pdf"
           file export/*.pdf
-          pdfinfo "export/نموذج إجابة هذا وطني - الصف الثاني عشر - 2025-2026.pdf" | head -20
+          test "$(head -c 5 "export/نموذج إجابة هذا وطني - الصف الثاني عشر - 2025-2026.pdf")" = "%PDF-"
+          test -s "export/نموذج إجابة هذا وطني - الصف الثاني عشر - 2025-2026.pdf"
 
       - name: Upload exam and answer-key sources
         uses: actions/upload-artifact@v4
