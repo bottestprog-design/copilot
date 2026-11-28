@@ -25,10 +25,41 @@ jobs:
           mkdir -p export
           cp -- "هذا وطني - الصف الثاني عشر - دبلوم التعليم العام - 2025-2026 - ف1 - الامتحان.pdf" export/
 
-      - name: Upload original source PDF
+      - name: Resolve the matching official answer-model download
+        shell: bash
+        run: |
+          set +e
+          mkdir -p export/source
+          curl -L --retry 3 --retry-delay 2 --connect-timeout 20 --max-time 90             -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36"             "https://fileae.com/om/id=20030" -o export/source/answer-model-page.html
+          python - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          import re
+          p=Path("export/source/answer-model-page.html")
+          if p.exists():
+              data=p.read_text(errors="replace")
+              class P(HTMLParser):
+                  def __init__(self):
+                      super().__init__(); self.links=[]
+                  def handle_starttag(self,tag,attrs):
+                      a=dict(attrs)
+                      for k in ("href","src","data-src","data-href"):
+                          v=a.get(k)
+                          if v and any(z in v.lower() for z in ("pdf","drive","download","file","20030","1768586849")):
+                              self.links.append((tag,k,v))
+              q=P(); q.feed(data)
+              for x in q.links: print("ANSWER_LINK",*x)
+              for x in re.findall(r'https?[^"\\s<>]+', data):
+                  if any(z in x.lower() for z in ("pdf","drive","download","20030","1768586849")):
+                      print("ANSWER_URL",x[:1000])
+              print("PAGE_BYTES",len(data))
+              print(data[:4000])
+          PY
+
+      - name: Upload original and source diagnostics
         uses: actions/upload-artifact@v4
         with:
-          name: original-study-exam-pdf
-          path: export/*.pdf
+          name: study-source-and-answer-discovery
+          path: export/
           if-no-files-found: error
           retention-days: 1
