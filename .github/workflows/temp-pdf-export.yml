@@ -15,47 +15,35 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Copy original exam PDF
+      - name: Copy source PDF
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p export/moe
           cp -- "هذا وطني - الصف الثاني عشر - دبلوم التعليم العام - 2025-2026 - ف1 - الامتحان.pdf" export/
 
-      - name: Retrieve Ministry detail records and PDF attachments
+      - name: Download Ministry copies of matching papers
         shell: bash
         run: |
           set +e
-          for path in "ar/zawity/662/show/986" "ar/zawity/606/show/974" "ar/zawity/639/show/948" "ar/zawity/658/show/987"; do
-            name=$(echo "$path" | tr '/' '_')
-            curl -L --retry 2 --connect-timeout 15 --max-time 90               -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36"               "https://home.moe.gov.om/$path" -o "export/moe/$name.html" -w "\nHTTP=%{http_code} SIZE=%{size_download} URL=%{url_effective}\n"
+          for id in 986 948 974 987; do
+            curl -L --retry 2 --connect-timeout 15 --max-time 150               -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36"               "https://home.moe.gov.om/ar/zawity/$(case "$id" in 986) echo 662;; 948) echo 639;; 974) echo 606;; 987) echo 658;; esac)/file/$id"               -o "export/moe/ministry-$id.pdf" -w "id=$id HTTP=%{http_code} bytes=%{size_download}\n"
           done
-          python - <<'PY'
-          from pathlib import Path
-          from html.parser import HTMLParser
-          import re
-          for p in Path("export/moe").glob("*.html"):
-              d=p.read_text(errors="replace")
-              print("\nPAGE",p.name,"BYTES",len(d))
-              for m in re.finditer(r'.{0,180}(?:هذا وطني|نموذج الإجابة|الدور الأول|الدور الثاني|PDF|pdf|download).{0,300}',d,re.I):
-                  print("MATCH",re.sub(r'\\s+',' ',m.group(0))[:800])
-              class X(HTMLParser):
-                  def __init__(self): super().__init__(); self.links=[]
-                  def handle_starttag(self,t,a):
-                      x=dict(a)
-                      for k in ("href","src","data-url","data-href","data-src"):
-                          if x.get(k): self.links.append((t,k,x[k]))
-              x=X(); x.feed(d)
-              for t,k,v in x.links:
-                  print("LINK",t,k,v[:1200])
-              for v in re.findall(r'https?[^"\\s<>]+',d):
-                  if re.search(r'pdf|download|upload|file',v,re.I): print("URL",v[:1200])
-          PY
+          sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils >/dev/null 2>&1
+          for f in export/moe/*.pdf; do
+            echo "FILE $f"
+            file "$f"
+            if head -c 5 "$f" | grep -q '%PDF-'; then
+              pdfinfo "$f" | grep -E 'Pages:|Page size:|File size:'
+              pdftotext -layout "$f" "${f%.pdf}.txt"
+              grep -Ein "الدور الأول|الدور الثاني|نموذج إجابة|إجابة الأسئلة" "${f%.pdf}.txt" | head -20
+            fi
+          done
 
-      - name: Upload Ministry detail records
+      - name: Upload official PDFs
         uses: actions/upload-artifact@v4
         with:
-          name: ministry-detail-records
+          name: ministry-exam-pdfs
           path: export/
           if-no-files-found: error
           retention-days: 1
