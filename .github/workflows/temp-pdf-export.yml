@@ -1,0 +1,34 @@
+name: Temporary study PDF export
+
+on:
+  push:
+    branches:
+      - temp/extract-study-pdf-20261128
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify and package source PDF
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f "هذا وطني - الصف الثاني عشر - دبلوم التعليم العام - 2025-2026 - ف1 - الامتحان.pdf"
+          file "هذا وطني - الصف الثاني عشر - دبلوم التعليم العام - 2025-2026 - ف1 - الامتحان.pdf"
+          pdfinfo "هذا وطني - الصف الثاني عشر - دبلوم التعليم العام - 2025-2026 - ف1 - الامتحان.pdf" | head -20 || true
+          mkdir -p export
+          cp -- "هذا وطني - الصف الثاني عشر - دبلوم التعليم العام - 2025-2026 - ف1 - الامتحان.pdf" export/
+
+      - name: Upload original source PDF
+        uses: actions/upload-artifact@v4
+        with:
+          name: original-study-exam-pdf
+          path: export/*.pdf
+          if-no-files-found: error
+          retention-days: 1
