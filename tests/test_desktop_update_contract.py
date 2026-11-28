@@ -19,6 +19,14 @@ class WindowsSourceSafetyContracts(unittest.TestCase):
         cls.checker = (ROOT / "scripts" / "CHECK-STUDIO.ps1").read_text(encoding="utf-8-sig")
         cls.data_path = (ROOT / "scripts" / "DATA-PATH.ps1").read_text(encoding="utf-8-sig")
 
+    def test_single_entrypoint_handles_first_install_and_future_updates(self):
+        entrypoint = (ROOT / "SETUP-AND-START.bat").read_text(encoding="utf-8-sig")
+        update_alias = (ROOT / "APPLY-UPDATE.bat").read_text(encoding="utf-8-sig")
+        self.assertIn("scripts\\APPLY-UPDATE.ps1", entrypoint)
+        self.assertIn("SETUP-AND-START.bat", update_alias)
+        self.assertIn("scripts\\INSTALL-DESKTOP-APP.ps1", self.updater)
+        self.assertNotIn("$setup = Join-Path $SourceRoot 'SETUP-AND-START.bat'", self.updater)
+
     def test_update_stages_and_verifies_backups_before_stopping_studio(self):
         stage = self.updater.index("# Stage and hash-check")
         backup = self.updater.index("# Back up every package-owned file")

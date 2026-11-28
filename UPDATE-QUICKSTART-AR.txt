@@ -14,7 +14,7 @@ DAILY USE
 Double-click the LocalAI Creative Studio Desktop icon. The launcher starts only the local Studio service and opens an Edge/Chrome app window when available.
 
 FUTURE UPDATES
-Extract the complete new release ZIP and double-click APPLY-UPDATE.bat. It verifies and stages the release, stops only the LocalAI Studio process, applies package-owned files transactionally, validates Python dependencies and the full regression suite, then refreshes only the LocalAI shortcut and fingerprinted icon.
+Extract the complete new release ZIP and double-click SETUP-AND-START.bat. The same file detects the existing installation and performs the transactional update automatically. It verifies and stages the release, stops only the LocalAI Studio process, applies package-owned files transactionally, validates Python dependencies and the full regression suite, then refreshes only the LocalAI shortcut and fingerprinted icon.
 
 OTHER DESKTOP PROGRAMS ARE SAFE
 The installer/updater never clears Desktop or Start Menu folders and never uses robocopy /MIR. If another application owns the default shortcut name, LocalAI creates a numbered alternative. Existing shortcuts and applications are not removed or overwritten.

@@ -317,10 +317,13 @@ try {
         if (Test-Path -LiteralPath $existingLauncher -PathType Leaf) { Assert-ManagedInstall | Out-Null }
     }
     if (-not (Test-Path -LiteralPath (Join-Path $InstallRoot 'scripts\LAUNCH-DESKTOP.ps1') -PathType Leaf)) {
-        Write-UpdateLog 'No verified existing desktop installation was found. Starting the safe first-install flow instead.' 'Yellow'
-        $setup = Join-Path $SourceRoot 'SETUP-AND-START.bat'
-        $proc = Start-Process -FilePath $env:ComSpec -ArgumentList @('/d','/c',('"' + $setup + '"')) -Wait -PassThru -WindowStyle Normal
-        if ($proc.ExitCode -ne 0) { throw 'The first-time installation did not complete successfully.' }
+        Write-UpdateLog 'No verified existing desktop installation was found. Starting the first-install engine directly from this unified entry point.' 'Yellow'
+        $installer = Join-Path $SourceRoot 'scripts\INSTALL-DESKTOP-APP.ps1'
+        if (-not (Test-Path -LiteralPath $installer -PathType Leaf)) {
+            throw 'The first-install engine is missing from the complete release package.'
+        }
+        & $SystemPowerShell -NoLogo -NoProfile -ExecutionPolicy Bypass -File $installer
+        if ($LASTEXITCODE -ne 0) { throw 'The first-time installation did not complete successfully.' }
         exit 0
     }
 

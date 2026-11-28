@@ -1,21 +1,25 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-title LocalAI Creative Studio - Install or Update
+title LocalAI Creative Studio - One Run Install, Update and Start
 echo ============================================================
-echo   LOCALAI CREATIVE STUDIO - ONE FILE INSTALL / UPDATE
-echo   First run: installs the app and creates its Desktop icon.
-echo   Future releases: updates the installed app and refreshes the icon.
-echo   Daily use: open the Desktop icon only.
+echo   LOCALAI CREATIVE STUDIO - ONE RUN INSTALL / UPDATE
+echo   First run: installs and starts the application.
+echo   Later runs: updates the installed application safely.
+echo   You only need to run this file.
 echo ============================================================
 echo.
 set "PS=%WINDIR%\System32\WindowsPowerShell\v1.0\powershell.exe"
 if not exist "%PS%" set "PS=powershell.exe"
-"%PS%" -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\INSTALL-DESKTOP-APP.ps1"
+"%PS%" -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\APPLY-UPDATE.ps1"
 set "RESULT=%ERRORLEVEL%"
-if not "%RESULT%"=="0" (
-  echo.
-  echo INSTALL / UPDATE FAILED. Review the log before retrying.
+echo.
+if "%RESULT%"=="0" (
+  echo LOCALAI CREATIVE STUDIO IS READY.
+  echo Use the Desktop icon for daily use.
+) else (
+  echo INSTALL / UPDATE DID NOT COMPLETE.
+  echo Send the complete output and the log path shown above.
   pause
 )
 exit /b %RESULT%
