@@ -13,6 +13,27 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
+# Keep in sync with scripts/build_manifest.py. The installer intentionally
+# preserves failed/previous virtual environments for recovery; they are
+# runtime state, not package files.
+EXCLUDED_RUNTIME_DIRS = {
+    ".git", ".venv", ".venv.next", "__pycache__", ".pytest_cache",
+    ".mypy_cache", ".ruff_cache", "node_modules", ".idea", ".vscode",
+}
+EXCLUDED_RUNTIME_PREFIXES = (
+    ".venv.previous-",
+    ".venv.failed-",
+    ".venv.next.incomplete-",
+)
+
+
+def is_generated_runtime_or_cache(path: Path) -> bool:
+    return any(
+        part.casefold() in EXCLUDED_RUNTIME_DIRS
+        or part.casefold().startswith(EXCLUDED_RUNTIME_PREFIXES)
+        for part in path.parts
+    )
+
 
 class AssetParser(HTMLParser):
     def __init__(self):
@@ -46,13 +67,12 @@ class ProjectIntegrityReview(unittest.TestCase):
             self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), digest, relative)
             entries[key] = digest
         self.assertNotIn("manifest-sha256.txt", entries)
-        excluded_dirs = {".git", ".venv", ".venv.next", "__pycache__", ".pytest_cache", "node_modules"}
-        # Created by the installer after package extraction; verified independently
-        # by scripts/VERIFY-PACKAGE.ps1 and intentionally excluded by build_manifest.py.
+        # Keep generated Python runtimes and caches out of release-file checks.
+        # In particular, a failed setup may preserve .venv.next.incomplete-*.
         ignored_names = {".DS_Store", "Thumbs.db", "desktop.ini", ".localai-creative-studio-owner.json"}
         for path in ROOT.rglob("*"):
             rel = path.relative_to(ROOT)
-            if any(part in excluded_dirs for part in rel.parts) or path.is_dir():
+            if is_generated_runtime_or_cache(rel) or path.is_dir():
                 continue
             if path.name in ignored_names or path.suffix.lower() in {
                 ".pyc", ".pyo", ".sqlite", ".sqlite3", ".db", ".log", ".tmp", ".bak"
@@ -61,6 +81,20 @@ class ProjectIntegrityReview(unittest.TestCase):
             if path == manifest_path:
                 continue
             self.assertIn(rel.as_posix().casefold(), entries, f"Unlisted package file: {rel}")
+
+    def test_installer_generated_environments_are_excluded_from_package_scans(self):
+        generated = (
+            Path(".venv.next.incomplete-20261128-230210-987c5373/.gitignore"),
+            Path(".venv.previous-20261128-230000-12345678/Lib/site.py"),
+            Path(".venv.failed-20261128-230000/Lib/site.py"),
+            Path(".venv.next/pyvenv.cfg"),
+            Path(".venv/pyvenv.cfg"),
+            Path("__pycache__/test_module.pyc"),
+        )
+        for path in generated:
+            with self.subTest(path=path):
+                self.assertTrue(is_generated_runtime_or_cache(path))
+        self.assertFalse(is_generated_runtime_or_cache(Path("tests/test_server.py")))
 
     def test_manifest_builder_refuses_non_file_targets(self):
         builder_path = ROOT / "scripts" / "build_manifest.py"
@@ -81,7 +115,7 @@ class ProjectIntegrityReview(unittest.TestCase):
 
     def test_all_json_files_are_strictly_valid(self):
         for path in ROOT.rglob("*.json"):
-            if any(part in {".venv", "__pycache__", ".pytest_cache", "node_modules"} for part in path.parts):
+            if is_generated_runtime_or_cache(path.relative_to(ROOT)):
                 continue
             with self.subTest(file=path.relative_to(ROOT)):
                 json.loads(path.read_text(encoding="utf-8-sig"), parse_constant=lambda x: (_ for _ in ()).throw(ValueError(x)))
@@ -117,7 +151,7 @@ class ProjectIntegrityReview(unittest.TestCase):
 
     def test_python_sources_parse_without_importing_or_running_them(self):
         for path in ROOT.rglob("*.py"):
-            if any(part in {".venv", "__pycache__", ".pytest_cache"} for part in path.parts):
+            if is_generated_runtime_or_cache(path.relative_to(ROOT)):
                 continue
             with self.subTest(file=path.relative_to(ROOT)):
                 ast.parse(path.read_text(encoding="utf-8-sig"), filename=str(path))
