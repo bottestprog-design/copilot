@@ -15,28 +15,45 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify and package original exam PDF
+      - name: Copy original exam PDF
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p export
-          test -f "هذا وطني - الصف الثاني عشر - دبلوم التعليم العام - 2025-2026 - ف1 - الامتحان.pdf"
-          file "هذا وطني - الصف الثاني عشر - دبلوم التعليم العام - 2025-2026 - ف1 - الامتحان.pdf"
+          mkdir -p export/moe
           cp -- "هذا وطني - الصف الثاني عشر - دبلوم التعليم العام - 2025-2026 - ف1 - الامتحان.pdf" export/
 
-      - name: Download matching answer key
+      - name: Retrieve official Ministry exam listing
         shell: bash
         run: |
-          set -euo pipefail
-          curl -fL --retry 4 --retry-all-errors --retry-delay 2 --connect-timeout 20 --max-time 180             -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36"             "https://fileae.com/download_grade_om/12/c10efd828e776a52dbd4e17c121f3241/1768586849.pdf"             -o "export/نموذج إجابة هذا وطني - الصف الثاني عشر - 2025-2026.pdf"
-          file export/*.pdf
-          test "$(head -c 5 "export/نموذج إجابة هذا وطني - الصف الثاني عشر - 2025-2026.pdf")" = "%PDF-"
-          test -s "export/نموذج إجابة هذا وطني - الصف الثاني عشر - 2025-2026.pdf"
+          set +e
+          for url in "https://home.moe.gov.om/ar/zawity/17" "https://home.moe.gov.om/ar/zawity/26"; do
+            name=$(echo "$url" | tr '/:' '__')
+            curl -L --retry 2 --connect-timeout 15 --max-time 90               -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36"               "$url" -o "export/moe/$name.html" -w "\nHTTP=%{http_code} SIZE=%{size_download} URL=%{url_effective}\n"
+          done
+          python - <<'PY'
+          from pathlib import Path
+          from html.parser import HTMLParser
+          import re
+          for p in Path("export/moe").glob("*.html"):
+              d=p.read_text(errors="replace")
+              print("\nPAGE",p.name,"BYTES",len(d))
+              for m in re.finditer(r'.{0,120}(?:الدراسات الاجتماعية|هذا وطني|نموذج الإجابة|نموذج الإجابه).{0,250}',d):
+                  print("MATCH",re.sub(r'\\s+',' ',m.group(0))[:600])
+              class X(HTMLParser):
+                  def __init__(self): super().__init__(); self.links=[]
+                  def handle_starttag(self,t,a):
+                      x=dict(a)
+                      for k in ("href","src","data-url","data-href","data-src"):
+                          if x.get(k): self.links.append((t,k,x[k]))
+              x=X(); x.feed(d)
+              for t,k,v in x.links:
+                  if any(z in v.lower() for z in ("pdf","download","file","zawity","api")): print("LINK",t,k,v[:900])
+          PY
 
-      - name: Upload exam and answer-key sources
+      - name: Upload sources and Ministry discovery
         uses: actions/upload-artifact@v4
         with:
-          name: study-exam-and-answer-key
-          path: export/*.pdf
+          name: study-source-and-ministry-links
+          path: export/
           if-no-files-found: error
           retention-days: 1
