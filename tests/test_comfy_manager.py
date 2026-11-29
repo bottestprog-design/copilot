@@ -53,20 +53,7 @@ class ComfyManagerDiscoveryTests(unittest.TestCase):
     def test_managed_install_never_falls_back_to_an_unverified_python(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "ComfyManaged"
-            (root / "main.py").write_text("# managed", encoding="utf-8")
-            python = root / ".venv" / "Scripts"
-            python.mkdir(parents=True)
-            (python / "python.exe").write_bytes(b"placeholder")
-            report = {
-                "desktop_app_path": None,
-                "candidates": [{"path": str(root), "kind": "desktop-managed"}],
-            }
-            with self.assertRaisesRegex(RuntimeError, "will not guess another Python executable"):
-                comfy_manager.launch_comfyui(str(root), report)
-
-    def test_managed_install_never_falls_back_to_an_unverified_python(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary) / "ComfyManaged"
+            root.mkdir(parents=True)
             (root / "main.py").write_text("# managed", encoding="utf-8")
             python = root / ".venv" / "Scripts"
             python.mkdir(parents=True)
