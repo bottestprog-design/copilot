@@ -1,4 +1,4 @@
-LOCALAI CREATIVE STUDIO 1.11.8 — QUICK START
+LOCALAI CREATIVE STUDIO 1.12.0 — QUICK START
 
 FIRST INSTALL
 1) Extract the complete ZIP to a normal folder. Do not run it from inside the archive preview.
@@ -24,6 +24,12 @@ No preinstalled Python, WinGet, administrator permission, global PATH change, fi
 
 OLLAMA / QWEN / OPEN WEBUI / COMFYUI
 Existing Ollama, Qwen model files, Open WebUI and ComfyUI data are preserved. ComfyUI must be running at http://127.0.0.1:8188 for image/video generation. Ollama at http://127.0.0.1:11434 is optional for local prompt enhancement. Model weights are not bundled in the ZIP.
+
+COMFYUI DISCOVERY / INSTALL
+Open Diagnostics in Studio. Scan for existing Portable, source and Comfy Desktop installs, then select the verified path and launch it. If Comfy Desktop is not found, Studio can download the official installer, check the EXE and verify Authenticode before opening interactive setup. Complete the setup and create a new installation or import an existing one in Comfy Desktop, then scan again. Studio never silently moves/deletes old model folders or downloads model weights.
+
+ISSUE LEDGER
+Read PROJECT-NEGATIVES-AND-IMPROVEMENTS-AR.md for the complete classified list of known issues, priorities, fixed/partial/open states and required Windows/GPU validation.
 
 VERIFY / DIAGNOSTICS
 VERIFY-PACKAGE.bat checks the SHA-256 manifest. CHECK-STUDIO.bat creates a diagnostic report. RUN-TESTS.bat runs the full Python regression suite after setup. Logs are in the selected CreativeStudioData\logs folder.
