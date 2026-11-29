@@ -244,9 +244,16 @@ def _gpu_vendor() -> str:
             capture_output=True, text=True, timeout=8, check=False,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
-        names = (result.stdout or "").casefold()
+        if result.returncode != 0:
+            return "unknown"
+        raw_names = (result.stdout or "").strip()
+        names = raw_names.casefold()
     except (OSError, subprocess.SubprocessError):
         return "unknown"
+    if not names:
+        # A successful hardware query with no display adapters is the only
+        # case in which CPU mode is selected automatically.
+        return "cpu"
     if any(name in names for name in ("nvidia", "geforce", "quadro")):
         return "nvidia"
     if "amd" in names or "radeon" in names:
@@ -267,8 +274,9 @@ def _portable_runner(root: Path, vendor: str) -> Path | None:
         candidate = root / name
         if _plain_file(candidate):
             return candidate
-    cpu = root / "run_cpu.bat"
-    return cpu if vendor == "unknown" and _plain_file(cpu) else None
+    # Unknown hardware is not the same as a CPU-only machine.
+    # Never guess a CPU launcher when Windows could not identify the GPU.
+    return None
 
 
 def launch_comfyui(selected_path: str | None,
