@@ -1,4 +1,4 @@
-# LocalAI Creative Studio 1.12.0 — دليل التشغيل العربي
+# LocalAI Creative Studio 1.12.1 — دليل التشغيل العربي
 
 ## ملف التشغيل الوحيد
 
