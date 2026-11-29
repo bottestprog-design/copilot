@@ -235,8 +235,12 @@ def _gpu_vendor() -> str:
     if os.name != "nt":
         return "unknown"
     command = (
-        "(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | "
-        "Select-Object -ExpandProperty Name) -join [Environment]::NewLine"
+        "try { "
+        "$adapters = @(Get-CimInstance Win32_VideoController -ErrorAction Stop | "
+        "Select-Object -ExpandProperty Name); "
+        "if ($adapters.Count -eq 0) { Write-Output 'CPU_ONLY' } "
+        "else { $adapters | ForEach-Object { Write-Output $_ } } "
+        "} catch { exit 23 }"
     )
     try:
         result = subprocess.run(
@@ -250,10 +254,11 @@ def _gpu_vendor() -> str:
         names = raw_names.casefold()
     except (OSError, subprocess.SubprocessError):
         return "unknown"
-    if not names:
-        # A successful hardware query with no display adapters is the only
-        # case in which CPU mode is selected automatically.
+    if names == "cpu_only":
+        # CPU mode is selected only when the successful WMI query returned no adapters.
         return "cpu"
+    if not names:
+        return "unknown"
     if any(name in names for name in ("nvidia", "geforce", "quadro")):
         return "nvidia"
     if "amd" in names or "radeon" in names:
