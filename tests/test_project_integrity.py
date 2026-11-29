@@ -229,8 +229,10 @@ class ProjectIntegrityReview(unittest.TestCase):
         version = (ROOT / "VERSION.txt").read_text(encoding="ascii").strip()
         server = (ROOT / "studio" / "server.py").read_text(encoding="utf-8")
         html = (ROOT / "studio" / "static" / "index.html").read_text(encoding="utf-8")
-        self.assertEqual(version, "1.11.8")
+        self.assertEqual(version, "1.12.0")
         self.assertIn("APP_VERSION = load_app_version()", server)
+        self.assertTrue((ROOT / "PROJECT-NEGATIVES-AND-IMPROVEMENTS-AR.md").is_file())
+        self.assertTrue((ROOT / "studio" / "comfy_manager.py").is_file())
         self.assertIn('version_path = PACKAGE_ROOT / "VERSION.txt"', server)
         self.assertEqual(html.count("v__APP_VERSION__"), 2)
 
