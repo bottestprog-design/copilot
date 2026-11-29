@@ -868,8 +868,8 @@ async def launch_selected_comfyui() -> dict[str, Any]:
         raise HTTPException(409, "More than one ComfyUI installation was found. Select one first.")
     try:
         launch_info = launch_comfyui(selected_path, report)
-    except RuntimeError as exc:
-        raise HTTPException(409, str(exc)) from exc
+    except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
+        raise HTTPException(409, f"ComfyUI could not be started safely: {exc}") from exc
     if selected_path and selected_path != SETTINGS.get("comfy_path"):
         _save_comfy_path(selected_path)
     return {"launch": launch_info, "manager": discover_comfyui(selected_path)}
@@ -879,7 +879,7 @@ async def launch_selected_comfyui() -> dict[str, Any]:
 async def install_comfy_desktop() -> dict[str, str]:
     try:
         return download_and_launch_comfy_desktop()
-    except (OSError, RuntimeError, ValueError) as exc:
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
         raise HTTPException(502, f"Comfy Desktop installer could not be downloaded or safely opened: {exc}") from exc
 
 
