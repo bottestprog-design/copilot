@@ -412,8 +412,13 @@ def download_and_launch_comfy_desktop(download_root: str | Path | None = None) -
     else:
         root = Path(download_root).expanduser()
 
-    if not root.is_absolute() or _is_reparse(root):
-        raise RuntimeError("The installer download folder is not a safe absolute directory.")
+    if not root.is_absolute():
+        raise RuntimeError("The installer download folder must be an absolute directory.")
+    current = root
+    while current.parent != current:
+        if current.exists() and _is_reparse(current):
+            raise RuntimeError("A redirected parent exists in the installer download path; refusing to write through it.")
+        current = current.parent
     root.mkdir(parents=True, exist_ok=True)
     if _is_reparse(root) or not root.is_dir():
         raise RuntimeError("Could not create a safe installer download folder.")
@@ -428,8 +433,13 @@ def download_and_launch_comfy_desktop(download_root: str | Path | None = None) -
         )
         with urlopen(request, timeout=60) as response:
             final_url = urlparse(response.geturl())
-            if final_url.scheme != "https" or not final_url.hostname:
-                raise RuntimeError("The installer download did not finish on an HTTPS URL.")
+            final_host = (final_url.hostname or "").casefold()
+            if (
+                final_url.scheme != "https"
+                or not final_host
+                or not (final_host == "dl.todesktop.com" or final_host.endswith(".todesktop.com"))
+            ):
+                raise RuntimeError("The official installer redirected outside the trusted HTTPS ToDesktop download domain.")
             with temporary.open("xb") as output:
                 while True:
                     block = response.read(1024 * 1024)
