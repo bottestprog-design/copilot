@@ -18,7 +18,7 @@ class ComfyManagerDiscoveryTests(unittest.TestCase):
             (root / "python_embeded" / "python.exe").write_bytes(b"test")
             result = comfy_manager._candidate(root)
             self.assertEqual(result["kind"], "portable")
-            self.assertEqual(Path(result["main_dir"]), root / "ComfyUI")
+            self.assertEqual(Path(result["main_dir"]), (root / "ComfyUI").resolve())
 
     def test_source_layout(self):
         with tempfile.TemporaryDirectory() as temporary:
