@@ -4,7 +4,8 @@ const state = {
   page: 'studio', task: 'image', workflows: [], models: {}, catalog: [], jobs: [],
   mappingId: null, mappingDetail: null, lastDiagnostic: null, busy: false,
   dimensionsEdited: false, samplingEdited: false, videoTimingEdited: false, batchEdited: false,
-  healthBusy: false, healthFailureShown: false, lastHealthErrorAt: 0, pollingBusy: false
+  healthBusy: false, healthFailureShown: false, lastHealthErrorAt: 0, pollingBusy: false,
+  comfyManager: null, comfyManagerBusy: false
 };
 
 function esc(value) {
@@ -468,20 +469,127 @@ $('#save-settings').addEventListener('click',async()=>{
   finally{button.disabled=false;}
 });
 
+async function loadComfyManager({notify = false} = {}) {
+  if (state.comfyManagerBusy) return;
+  state.comfyManagerBusy = true;
+  const summary = $('#comfy-manager-summary');
+  const select = $('#comfy-install-select');
+  try {
+    const data = await api('/api/comfy/manager');
+    state.comfyManager = data;
+    const candidates = data.candidates || [];
+    const chosen = data.selected_path || (candidates.length === 1 ? candidates[0].path : '');
+    select.innerHTML = candidates.length
+      ? candidates.map(item => '<option value="' + esc(item.path) + '">' +
+          esc(item.name) + ' · ' + esc(item.kind) + ' · ' + esc(item.path) + '</option>').join('')
+      : '<option value="">لم يتم العثور على تثبيت محلي</option>';
+    if (chosen && candidates.some(item => item.path === chosen)) select.value = chosen;
+
+    if (candidates.length) {
+      summary.textContent = 'تم اكتشاف ' + candidates.length + ' تثبيت محلي. المسار المختار: ' +
+        (chosen || 'اختر مساراً');
+    } else if (data.desktop_app_found) {
+      summary.textContent = 'تطبيق Comfy Desktop موجود، لكن لا يوجد تثبيت محلي مسجل. افتحه وأنشئ أو استورد ComfyUI.';
+    } else {
+      summary.textContent = 'لم يتم العثور على ComfyUI. يمكنك تنزيل المثبّت الرسمي من الزر أدناه.';
+    }
+    $('#comfy-use-path').disabled = !candidates.length || !select.value;
+    $('#comfy-launch').disabled = !(candidates.length || data.desktop_app_found);
+    $('#comfy-install').disabled = !data.platform_supported || !!data.desktop_app_found;
+    $('#comfy-manager-alert').hidden = true;
+  } catch (error) {
+    summary.textContent = 'تعذر إكمال اكتشاف ComfyUI.';
+    if (notify) toast('فشل اكتشاف ComfyUI: ' + error.message, 'error');
+  } finally {
+    state.comfyManagerBusy = false;
+  }
+}
+
+$('#comfy-install-select').addEventListener('change', () => {
+  $('#comfy-use-path').disabled = !$('#comfy-install-select').value;
+});
+$('#comfy-scan').addEventListener('click', async () => {
+  const button = $('#comfy-scan');
+  button.disabled = true;
+  try {
+    await loadComfyManager({notify:true});
+    await refreshHealth();
+  } finally {
+    button.disabled = false;
+  }
+});
+$('#comfy-use-path').addEventListener('click', async () => {
+  const path = $('#comfy-install-select').value;
+  if (!path) return;
+  const button = $('#comfy-use-path');
+  button.disabled = true;
+  try {
+    await api('/api/comfy/select', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({path})
+    });
+    toast('تم حفظ مسار ComfyUI المحدد.', 'success');
+    await loadComfyManager();
+  } catch (error) {
+    alertBox('#comfy-manager-alert', error.message);
+  } finally {
+    button.disabled = false;
+  }
+});
+$('#comfy-launch').addEventListener('click', async () => {
+  const button = $('#comfy-launch');
+  button.disabled = true;
+  try {
+    const result = await api('/api/comfy/launch', {method:'POST'});
+    toast((result.launch && result.launch.message) || 'تم إرسال طلب تشغيل ComfyUI.', 'success');
+    await loadComfyManager();
+    await refreshHealth();
+  } catch (error) {
+    alertBox('#comfy-manager-alert', error.message);
+    toast('تعذر تشغيل ComfyUI: ' + error.message, 'error');
+  } finally {
+    button.disabled = false;
+  }
+});
+$('#comfy-install').addEventListener('click', async () => {
+  const button = $('#comfy-install');
+  if (!window.confirm('سيتم تنزيل المثبّت الرسمي لـ Comfy Desktop والتحقق من توقيعه ثم فتحه. لن يتم تنزيل أوزان النماذج أو تغيير أي تثبيت قديم. هل تريد المتابعة؟')) return;
+  button.disabled = true;
+  try {
+    const result = await api('/api/comfy/install', {method:'POST'});
+    alertBox(
+      '#comfy-manager-alert',
+      result.message + '\nالمثبّت: ' + result.installer_path + '\nSHA-256: ' + result.sha256,
+      true
+    );
+    toast('تم فتح مثبّت Comfy Desktop الرسمي.', 'success');
+    await loadComfyManager();
+  } catch (error) {
+    alertBox('#comfy-manager-alert', error.message);
+    toast('تعذر تنزيل Comfy Desktop: ' + error.message, 'error');
+  } finally {
+    button.disabled = false;
+  }
+});
+
 async function runDiagnostic(){
   const container=$('#diagnostic-content');container.innerHTML='<div class="empty-state"><span>◌</span><strong>جارٍ فحص الخدمات...</strong></div>';
   try{
     const data=await api('/api/diagnostic');state.lastDiagnostic=data;
+    state.comfyManager=data.comfy_manager || null;
+    await loadComfyManager();
     const checks=[
       ['ComfyUI API',data.comfyui.ok, data.comfyui.ok?'يستجيب على المنفذ المحلي':'غير متصل أو غير مشغّل'],
+      ['تثبيت ComfyUI',!!data.comfy_manager?.candidate_count,data.comfy_manager?.candidate_count ? data.comfy_manager.candidate_count + ' مسارات مكتشفة' : (data.comfy_manager?.desktop_app_found ? 'Comfy Desktop موجود؛ لا يوجد Instance محلي بعد' : 'لم يتم العثور على تثبيت')],
       ['Ollama API',data.ollama.ok, data.ollama.ok?'يستجيب على المنفذ المحلي':'غير متصل أو غير مشغّل'],
       ['نموذج Qwen',data.checks.ollama_local_model_present, data.checks.ollama_local_model_present?'local-qwen35 موجود':'لم يتم العثور على alias المحلي'],
       ['مجلد البيانات',data.checks.studio_data_writable, data.checks.studio_data_writable?'قابل للكتابة':'لا توجد صلاحية كتابة'],
       ['مجلد Workflows',data.checks.workflow_dir_exists, data.checks.workflow_dir_exists?`${data.workflow_count} مسارات محفوظة`:'المجلد غير موجود']
     ];
-    container.innerHTML=`<div class="diagnostic-card"><h3>الخدمات</h3>${checks.slice(0,3).map(renderCheck).join('')}</div>
+    container.innerHTML=`<div class="diagnostic-card"><h3>الخدمات</h3>${checks.slice(0,4).map(renderCheck).join('')}</div>
       <div class="diagnostic-card"><h3>الموارد</h3>${renderCheck(['RAM',true,`${data.hardware.ram_available_gb} / ${data.hardware.ram_total_gb} GB متاحة`])}${renderCheck(['Disk',data.hardware.disk_free_gb>10,`${data.hardware.disk_free_gb} GB مساحة متاحة`])}${renderCheck(['GPU',data.hardware.gpus.length>0,data.hardware.gpus.map(g=>`${g.name} (${g.vram_total_gb||'?'} GB)`).join('، ')||'لم يتم اكتشاف NVIDIA GPU'])}</div>
-      <div class="diagnostic-card"><h3>ملفات الاستوديو</h3>${checks.slice(3).map(renderCheck).join('')}${renderCheck(['Python',true,data.python])}</div>
+      <div class="diagnostic-card"><h3>ملفات الاستوديو</h3>${checks.slice(4).map(renderCheck).join('')}${renderCheck(['Python',true,data.python])}</div>
       <div class="diagnostic-card"><h3>حماية البيانات</h3>${renderCheck(['Local only',true,'الخادم مربوط على 127.0.0.1'])}${renderCheck(['Ollama model store',true,'لا يتم تغيير أو حذف ملفات نماذج Ollama'])}${renderCheck(['Media generation',data.comfyui.ok,'يستخدم ComfyUI وليس Ollama'])}</div>`;
     $('#diagnostic-json').textContent=JSON.stringify(data,null,2);$('#copy-diagnostic').disabled=false;
   }catch(error){container.innerHTML=`<div class="inline-alert">${esc(error.message)}</div>`;}
