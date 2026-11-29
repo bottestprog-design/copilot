@@ -231,6 +231,22 @@ def discover_comfyui(configured_path: str | None = None,
     }
 
 
+def _classify_gpu_vendor(raw_names: str, query_succeeded: bool) -> str:
+    if not query_succeeded:
+        return "unknown"
+    names = raw_names.strip().casefold()
+    if names == "cpu_only":
+        # CPU mode is selected only when the successful WMI query returned no adapters.
+        return "cpu"
+    if any(name in names for name in ("nvidia", "geforce", "quadro")):
+        return "nvidia"
+    if "amd" in names or "radeon" in names:
+        return "amd"
+    if "intel" in names or "arc" in names:
+        return "intel"
+    return "unknown"
+
+
 def _gpu_vendor() -> str:
     if os.name != "nt":
         return "unknown"
@@ -248,24 +264,9 @@ def _gpu_vendor() -> str:
             capture_output=True, text=True, timeout=8, check=False,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
-        if result.returncode != 0:
-            return "unknown"
-        raw_names = (result.stdout or "").strip()
-        names = raw_names.casefold()
+        return _classify_gpu_vendor(result.stdout or "", result.returncode == 0)
     except (OSError, subprocess.SubprocessError):
         return "unknown"
-    if names == "cpu_only":
-        # CPU mode is selected only when the successful WMI query returned no adapters.
-        return "cpu"
-    if not names:
-        return "unknown"
-    if any(name in names for name in ("nvidia", "geforce", "quadro")):
-        return "nvidia"
-    if "amd" in names or "radeon" in names:
-        return "amd"
-    if "intel" in names or "arc" in names:
-        return "intel"
-    return "unknown"
 
 
 def _portable_runner(root: Path, vendor: str) -> Path | None:
