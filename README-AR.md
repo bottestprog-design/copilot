@@ -1,4 +1,4 @@
-# LocalAI Creative Studio 1.11.8 — دليل التشغيل العربي
+# LocalAI Creative Studio 1.12.0 — دليل التشغيل العربي
 
 ## ملف التشغيل الوحيد
 
@@ -45,6 +45,12 @@ Runtime Python الخاص بالاستوديو يوجد في `%LOCALAPPDATA%\Loc
 - **Ollama:** `http://127.0.0.1:11434` — اختياري لتحسين الأوصاف.
 - **Studio:** `http://127.0.0.1:7865` — واجهة الاستوديو المحلية.
 
+## إدارة ComfyUI من داخل الاستوديو
+
+من صفحة **فحص النظام** استخدم لوحة «اكتشاف وتشغيل ComfyUI» لإعادة البحث في مجلدات ComfyUI المعروفة وسجل Comfy Desktop الرسمي، ثم اختر التثبيت الذي تريد استخدامه. يبحث الاستوديو ضمن مسارات محددة ولا ينفذ مسحاً كاملاً للأقراص. عند وجود نسخة Portable يختار ملف التشغيل المتوافق مع مورد GPU الذي يكتشفه Windows؛ وإذا تعذر تحديد Runner آمن فلن يخمّن.
+
+عند عدم العثور على Comfy Desktop، ينزّل زر التثبيت المثبّت الرسمي إلى `%LOCALAPPDATA%\\LocalAI\\CreativeStudioRuntime\\Downloads`، ويتحقق من كونه ملف Windows EXE ومن توقيع Authenticode قبل تشغيله. أكمل معالج Comfy Desktop وأنشئ تثبيتاً مستقلاً أو استخدم خيار استيراد التثبيت القديم، ثم ارجع إلى الاستوديو واضغط «إعادة البحث». لا ينزّل الاستوديو أوزان النماذج ولا ينقل أو يحذف ملفات ComfyUI الحالية.
+
 من واجهة الاستوديو اختر نوع المهمة، ثم Workflow مناسباً. احفظ `API Workflow` من ComfyUI بعد تفعيل Developer Mode، واستورده من صفحة سير العمل. راجع المدخلات المرتبطة (Positive Prompt، Seed، المقاس، الإطارات والصورة المرجعية) قبل أول توليد.
 
 تحتاج مسارات Image-to-Video إلى صورة مرجعية ومدخل `LoadImage` مرتبط. أما Text-to-Video فلا يتطلب رفع صورة. ليست كل Workflows قابلة للتشغيل على كل إصدار ComfyUI؛ قد تحتاج بعض العقد إلى إصدار أحدث أو Custom Nodes موثوقة.
@@ -81,6 +87,7 @@ Runtime Python الخاص بالاستوديو يوجد في `%LOCALAPPDATA%\Loc
 - `VERIFY-PACKAGE.bat`: فحص بنية الحزمة والبصمات والمسارات.
 - الأيقونات المرفقة هي أصول محلية بقياسات PWA 192/512 وWindows ICO متعدد المقاسات؛ لا تحتاج إلى تنزيل أيقونات عند التشغيل.
 - `CHECK-STUDIO.bat`: فحص حالة Studio وComfyUI وOllama والنموذج الحالي دون تنزيل أو حذف أو إعادة تشغيل المحركات.
+- `PROJECT-NEGATIVES-AND-IMPROVEMENTS-AR.md`: سجل مصنف للسلبيات والنواقص والتحسينات، مع الأولويات والحالة والتحقق المطلوب.
 - `RUN-TESTS.bat`: تشغيل اختبارات الوحدة بعد تجهيز البيئة.
 - `STOP-STUDIO.bat`: إيقاف خدمة Studio فقط.
 - `REBUILD-MANIFEST.bat`: للمطورين فقط بعد مراجعة التغييرات.
@@ -98,6 +105,7 @@ LocalAI-Creative-Studio/
 ├── RUN-TESTS.bat
 ├── STOP-STUDIO.bat
 ├── VERSION.txt
+├── PROJECT-NEGATIVES-AND-IMPROVEMENTS-AR.md
 ├── MANIFEST-SHA256.txt
 ├── assets/
 ├── data/
@@ -106,6 +114,7 @@ LocalAI-Creative-Studio/
 ├── scripts/
 ├── studio/
 │   ├── server.py
+│   ├── comfy_manager.py
 │   └── static/
 └── tests/
 ```
