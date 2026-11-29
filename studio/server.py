@@ -22,6 +22,8 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
+from .comfy_manager import discover_comfyui, download_and_launch_comfy_desktop, launch_comfyui
+
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -94,6 +96,7 @@ assert_plain_app_path(SETTINGS_PATH, directory=False)
 
 DEFAULT_SETTINGS = {
     "comfy_url": os.environ.get("COMFY_URL", "http://127.0.0.1:8188"),
+    "comfy_path": os.environ.get("LOCALAI_COMFYUI_PATH", ""),
     "ollama_url": os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434"),
     "ollama_model": os.environ.get("OLLAMA_MODEL", "local-qwen35:latest"),
 }
@@ -221,16 +224,18 @@ def read_settings() -> dict[str, str]:
             for key in result:
                 if key not in saved or not isinstance(saved[key], str):
                     continue
-                if key in {"comfy_url", "ollama_url"}:
+                candidate = saved[key].strip()
+                if key == "comfy_path":
+                    # This is a discovery hint only; launch revalidates it against scanned candidates.
+                    result[key] = candidate[:1024]
+                elif key in {"comfy_url", "ollama_url"}:
                     try:
-                        result[key] = _local_url(saved[key], key)
+                        result[key] = _local_url(candidate, key)
                     except HTTPException:
                         # Ignore unsafe/stale endpoints from a manually edited settings file.
                         continue
-                else:
-                    candidate = saved[key].strip()
-                    if candidate:
-                        result[key] = candidate[:200]
+                elif candidate:
+                    result[key] = candidate[:200]
         except (OSError, ValueError, RecursionError, UnicodeError):
             pass
     return result
@@ -360,6 +365,7 @@ class SettingsUpdate(BaseModel):
     comfy_url: str = Field(default="http://127.0.0.1:8188", min_length=1, max_length=256)
     ollama_url: str = Field(default="http://127.0.0.1:11434", min_length=1, max_length=256)
     ollama_model: str = Field(default="local-qwen35:latest", min_length=1, max_length=200)
+    comfy_path: str | None = Field(default=None, max_length=1024)
 
     @field_validator("ollama_model")
     @classmethod
@@ -368,6 +374,16 @@ class SettingsUpdate(BaseModel):
         if not value or any(ord(char) < 32 or ord(char) == 127 for char in value):
             raise ValueError("Ollama model name must be a non-empty single-line value.")
         return value
+
+    @field_validator("comfy_path")
+    @classmethod
+    def valid_comfy_path(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        candidate = value.strip()
+        if any(ord(char) < 32 or ord(char) == 127 for char in candidate):
+            raise ValueError("ComfyUI path cannot contain control characters.")
+        return candidate
 
     @field_validator("comfy_url")
     @classmethod
@@ -800,6 +816,73 @@ async def get_settings() -> dict[str, str]:
     return dict(SETTINGS)
 
 
+class ComfyPathSelection(BaseModel):
+    path: str = Field(min_length=1, max_length=1024)
+
+    @field_validator("path")
+    @classmethod
+    def valid_path(cls, value: str) -> str:
+        candidate = value.strip()
+        if not candidate or any(ord(char) < 32 or ord(char) == 127 for char in candidate):
+            raise ValueError("Choose a valid ComfyUI installation path.")
+        return candidate
+
+
+def _save_comfy_path(path: str) -> None:
+    updated = dict(SETTINGS)
+    updated["comfy_path"] = path[:1024]
+    try:
+        atomic_write_json(SETTINGS_PATH, updated)
+    except (OSError, RuntimeError) as exc:
+        raise HTTPException(500, f"Could not save the selected ComfyUI path: {exc}") from exc
+    SETTINGS.update(updated)
+
+
+@app.get("/api/comfy/manager")
+async def comfy_manager_status() -> dict[str, Any]:
+    return discover_comfyui(SETTINGS.get("comfy_path") or None)
+
+
+@app.post("/api/comfy/select")
+async def select_comfyui_path(data: ComfyPathSelection) -> dict[str, Any]:
+    report = discover_comfyui(SETTINGS.get("comfy_path") or None)
+    selected = next(
+        (
+            item for item in report["candidates"]
+            if os.path.normcase(os.path.normpath(item["path"]))
+            == os.path.normcase(os.path.normpath(data.path))
+        ),
+        None,
+    )
+    if selected is None:
+        raise HTTPException(400, "The selected path is not in the current verified discovery results. Scan again.")
+    _save_comfy_path(selected["path"])
+    return {"selected_path": selected["path"], "manager": discover_comfyui(selected["path"])}
+
+
+@app.post("/api/comfy/launch")
+async def launch_selected_comfyui() -> dict[str, Any]:
+    report = discover_comfyui(SETTINGS.get("comfy_path") or None)
+    selected_path = SETTINGS.get("comfy_path") or report.get("selected_path")
+    if not selected_path and len(report.get("candidates", [])) > 1:
+        raise HTTPException(409, "More than one ComfyUI installation was found. Select one first.")
+    try:
+        launch_info = launch_comfyui(selected_path, report)
+    except RuntimeError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    if selected_path and selected_path != SETTINGS.get("comfy_path"):
+        _save_comfy_path(selected_path)
+    return {"launch": launch_info, "manager": discover_comfyui(selected_path)}
+
+
+@app.post("/api/comfy/install")
+async def install_comfy_desktop() -> dict[str, str]:
+    try:
+        return download_and_launch_comfy_desktop()
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise HTTPException(502, f"Comfy Desktop installer could not be downloaded or safely opened: {exc}") from exc
+
+
 @app.put("/api/settings")
 async def update_settings(data: SettingsUpdate) -> dict[str, str]:
     model_name = data.ollama_model.strip()
@@ -807,6 +890,7 @@ async def update_settings(data: SettingsUpdate) -> dict[str, str]:
         raise HTTPException(400, "Ollama model name cannot be empty.")
     candidate = {
         "comfy_url": data.comfy_url.rstrip("/"),
+        "comfy_path": SETTINGS.get("comfy_path", "") if data.comfy_path is None else data.comfy_path.strip()[:1024],
         "ollama_url": data.ollama_url.rstrip("/"),
         "ollama_model": model_name[:200],
     }
@@ -1429,6 +1513,7 @@ async def get_media(filename: str, subfolder: str = "", type: str = "output") ->
 @app.get("/api/diagnostic")
 async def diagnostic() -> dict[str, Any]:
     system = await system_info()
+    comfy_manager = discover_comfyui(SETTINGS.get("comfy_path") or None)
     storage_warnings: list[str] = []
     try:
         assert_plain_app_path(WORKFLOW_DIR, directory=True)
@@ -1448,6 +1533,7 @@ async def diagnostic() -> dict[str, Any]:
         "python": os.sys.version.split()[0],
         "hardware": system["hardware"],
         "comfyui": system["comfyui"],
+        "comfy_manager": comfy_manager,
         "ollama": system["ollama"],
         "workflow_count": workflow_count,
         "data_dir": str(DATA_DIR),
@@ -1455,6 +1541,8 @@ async def diagnostic() -> dict[str, Any]:
         "checks": {
             "studio_data_writable": data_writable,
             "workflow_dir_exists": WORKFLOW_DIR.is_dir(),
+            "comfy_installation_found": bool(comfy_manager.get("candidate_count")),
+            "comfy_desktop_app_found": bool(comfy_manager.get("desktop_app_found")),
             "ollama_local_model_present": any("local-qwen35" in m for m in system["ollama"].get("models", [])),
         },
     }
