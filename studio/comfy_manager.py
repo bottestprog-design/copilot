@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
 # Official Comfy Desktop Windows installer channel documented by Comfy Org / ToDesktop.
-COMFY_DESKTOP_WINDOWS_URL = "https://dl.todesktop.com/241130tqe9q3y/windows"
+COMFY_DESKTOP_WINDOWS_URL = "https://dl.todesktop.com/241130tqe9q3y"
 MAX_INSTALLER_BYTES = 1024 * 1024 * 1024
 
 
@@ -152,6 +152,7 @@ def _known_roots(env: dict[str, str]) -> list[str]:
             str(local / "Comfy-Desktop" / "ComfyUI-Installs"),
             str(local / "ComfyUI"),
             str(local / "Programs" / "ComfyUI"),
+            str(local / "Programs" / "Comfy Desktop" / "resources" / "ComfyUI"),
         ])
 
     for drive in ("D:\\", "E:\\"):
