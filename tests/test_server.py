@@ -158,7 +158,7 @@ class ServerPureLogicReview(unittest.TestCase):
                 self.assertEqual(server.read_settings(), server.DEFAULT_SETTINGS)
             path.write_text(json.dumps({
                 "comfy_url": "http://192.168.1.10:8188",
-                "comfy_path": "C:\\\\AI\\\\ComfyUI",
+                "comfy_path": r"C:\AI\ComfyUI",
                 "ollama_url": "http://127.0.0.1:11434",
                 "ollama_model": "local-qwen35:latest"
             }), encoding="utf-8")
@@ -166,13 +166,13 @@ class ServerPureLogicReview(unittest.TestCase):
                 settings = server.read_settings()
             self.assertEqual(settings["comfy_url"], server.DEFAULT_SETTINGS["comfy_url"])
             self.assertEqual(settings["ollama_url"], "http://127.0.0.1:11434")
-            self.assertEqual(settings["comfy_path"], "C:\\\\AI\\\\ComfyUI")
+            self.assertEqual(settings["comfy_path"], r"C:\AI\ComfyUI")
             self.assertEqual(
-                server.SettingsUpdate(comfy_path="C:\\\\AI\\\\ComfyUI").comfy_path,
-                "C:\\\\AI\\\\ComfyUI",
+                server.SettingsUpdate(comfy_path=r"C:\AI\ComfyUI").comfy_path,
+                r"C:\AI\ComfyUI",
             )
             with self.assertRaises(Exception):
-                server.SettingsUpdate(comfy_path="bad\\npath")
+                server.SettingsUpdate(comfy_path="bad" + chr(10) + "path")
 
     def test_database_initialization_is_confined_to_the_supplied_test_data_root(self):
         with tempfile.TemporaryDirectory(prefix="localai-db-review-") as folder:
