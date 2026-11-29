@@ -429,7 +429,7 @@ def download_and_launch_comfy_desktop(download_root: str | Path | None = None) -
     try:
         request = Request(
             COMFY_DESKTOP_WINDOWS_URL,
-            headers={"User-Agent": "LocalAI-Creative-Studio/1.12.0"},
+            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 LocalAI-Creative-Studio/1.12.0"},
         )
         with urlopen(request, timeout=60) as response:
             final_url = urlparse(response.geturl())
