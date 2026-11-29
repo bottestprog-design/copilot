@@ -76,6 +76,12 @@ class ComfyManagerDiscoveryTests(unittest.TestCase):
                 [],
             )
 
+    def test_gpu_vendor_classifier_distinguishes_cpu_only_from_unknown(self):
+        self.assertEqual(comfy_manager._classify_gpu_vendor("CPU_ONLY", True), "cpu")
+        self.assertEqual(comfy_manager._classify_gpu_vendor("", True), "unknown")
+        self.assertEqual(comfy_manager._classify_gpu_vendor("Microsoft Basic Display Adapter", True), "unknown")
+        self.assertEqual(comfy_manager._classify_gpu_vendor("", False), "unknown")
+
     def test_runner_selection_matches_gpu_vendor(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
