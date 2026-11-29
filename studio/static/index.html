@@ -169,6 +169,19 @@
       <section class="page" id="page-diagnostics">
         <div class="page-title-row"><div><div class="eyebrow"><span class="eyebrow-line"></span> SYSTEM INSPECTION</div><h1>فحص <span>النظام</span></h1><p>فحص الاتصالات والموارد المحلية ومجلدات النماذج وسير العمل.</p></div><button class="outline-button" id="run-diagnostic">▶ تشغيل الفحص</button></div>
         <div class="diagnostic-grid" id="diagnostic-content"><div class="empty-state"><span>⌁</span><strong>جاهز للفحص</strong><small>اضغط تشغيل الفحص لجمع حالة الخدمات والموارد.</small></div></div>
+        <div class="panel comfy-manager-panel">
+          <div class="panel-head"><div><div class="section-kicker">COMFYUI ENGINE MANAGER</div><h2>اكتشاف وتشغيل ComfyUI</h2><p class="muted-copy">ابحث عن التثبيتات المحلية، حدّد المسار الذي تريد استخدامه، أو نزّل المثبّت الرسمي عند عدم العثور عليه.</p></div><span class="workflow-symbol">C</span></div>
+          <div class="comfy-manager-summary" id="comfy-manager-summary" role="status">جارٍ قراءة حالة ComfyUI...</div>
+          <div class="import-controls comfy-manager-select"><label for="comfy-install-select">التثبيت المكتشف</label><select id="comfy-install-select"><option value="">لم يتم اكتشاف تثبيت بعد</option></select></div>
+          <div class="comfy-manager-actions">
+            <button class="outline-button" id="comfy-scan">إعادة البحث</button>
+            <button class="outline-button" id="comfy-use-path" disabled>استخدام المسار المحدد</button>
+            <button class="primary-button" id="comfy-launch" disabled>تشغيل ComfyUI</button>
+            <button class="outline-button" id="comfy-install">تنزيل Comfy Desktop الرسمي</button>
+          </div>
+          <p class="comfy-manager-note">عند عدم العثور على تثبيت، يفتح زر التنزيل المثبّت الرسمي بعد التحقق من توقيعه. أكمل معالج Comfy Desktop وأنشئ تثبيتاً مستقلاً أو استورد تثبيتاً سابقاً، ثم أعد البحث. لا يتم تنزيل أوزان النماذج أو نقل أي مجلد قديم.</p>
+          <div class="inline-alert" id="comfy-manager-alert" hidden></div>
+        </div>
         <div class="panel connection-settings"><div class="panel-head"><div><div class="section-kicker">LOCAL CONNECTIONS</div><h2>إعدادات الاتصال المحلي</h2><p class="muted-copy">غيّر عناوين الخدمات أو اسم نموذج Qwen عند الحاجة. لا يتم إرسال البيانات إلى خادم خارجي.</p></div><span class="workflow-symbol">⌁</span></div>
           <div class="import-controls settings-grid">
             <label>عنوان ComfyUI المحلي<input id="setting-comfy" type="url" placeholder="http://127.0.0.1:8188" dir="ltr"></label>
