@@ -53,6 +53,8 @@ class AssetParser(HTMLParser):
 
 class ProjectIntegrityReview(unittest.TestCase):
     def test_release_manifest_matches_every_packaged_file(self):
+        attributes = (ROOT / ".gitattributes").read_text(encoding="ascii")
+        self.assertIn("* -text", attributes, "Git must preserve bytes exactly for SHA-256 package checks.")
         manifest_path = ROOT / "MANIFEST-SHA256.txt"
         self.assertTrue(manifest_path.is_file(), "The release manifest is required.")
         entries: dict[str, str] = {}
