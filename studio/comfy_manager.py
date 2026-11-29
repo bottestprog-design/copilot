@@ -300,7 +300,13 @@ def launch_comfyui(selected_path: str | None,
     if details is None:
         raise RuntimeError("The selected ComfyUI folder is no longer a valid installation.")
 
-    if details["kind"] == "desktop-managed" and report.get("desktop_app_path"):
+    if details["kind"] == "desktop-managed":
+        if not report.get("desktop_app_path"):
+            raise RuntimeError(
+                "A Comfy Desktop-managed installation was found, but its application executable "
+                "could not be located. Open Comfy Desktop from the Windows Start menu, select this "
+                "installation and launch it there. Studio will not guess another Python executable."
+            )
         executable = Path(str(report["desktop_app_path"]))
         subprocess.Popen([str(executable)], cwd=str(executable.parent), close_fds=True)
         return {
