@@ -169,7 +169,7 @@ function Ensure-RafiqGit {
             throw "A previous MinGit extraction folder exists and was preserved: $stageRoot"
         }
         try {
-            Expand-Archive -LiteralPath $archivePath -DestinationPath $stageRoot
+            Expand-RafiqFlutterArchive -ArchivePath $archivePath -DestinationPath $stageRoot | Out-Null
             if (-not (Test-Path -LiteralPath (Join-Path $stageRoot 'cmd\git.exe') -PathType Leaf)) {
                 throw 'The verified MinGit archive did not contain cmd\git.exe.'
             }
@@ -262,6 +262,94 @@ function Test-RafiqFlutterSdk {
         Write-Warning "Could not execute Flutter SDK candidate $FlutterExe : $($_.Exception.Message)"
         return $false
     }
+}
+
+
+function Expand-RafiqFlutterArchive {
+    <#
+      Extract the Flutter ZIP without relying on PowerShell Expand-Archive's handling
+      of optional/empty directory records. Parent folders are created only as entries
+      require them, so an absent optional folder (including .agents) is not an error.
+      Every resolved target is constrained to DestinationPath to reject ZIP path traversal.
+    #>
+    param(
+        [Parameter(Mandatory = $true)][string]$ArchivePath,
+        [Parameter(Mandatory = $true)][string]$DestinationPath
+    )
+
+    if (-not (Test-Path -LiteralPath $ArchivePath -PathType Leaf)) {
+        throw "Flutter ZIP archive was not found: $ArchivePath"
+    }
+
+    try {
+        Add-Type -AssemblyName System.IO.Compression -ErrorAction Stop
+        Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction Stop
+    } catch {
+        throw "Windows .NET ZIP support could not be loaded: $($_.Exception.Message)"
+    }
+
+    $rootPath = [System.IO.Path]::GetFullPath($DestinationPath)
+    New-Item -ItemType Directory -Path $rootPath -Force | Out-Null
+    $rootPrefix = $rootPath.TrimEnd([char[]]@('\', '/')) + '\'
+    $archive = $null
+    $extractedFiles = 0
+
+    try {
+        $archive = [System.IO.Compression.ZipFile]::OpenRead($ArchivePath)
+        foreach ($entry in $archive.Entries) {
+            $entryName = [string]$entry.FullName
+            if ([string]::IsNullOrWhiteSpace($entryName)) { continue }
+
+            $relativePath = $entryName.Replace('/', '\')
+            if ($relativePath.StartsWith('\') -or
+                [System.IO.Path]::IsPathRooted($relativePath) -or
+                $relativePath.Contains(':')) {
+                throw "Unsafe absolute path in Flutter ZIP: $entryName"
+            }
+
+            $targetPath = [System.IO.Path]::GetFullPath((Join-Path $rootPath $relativePath))
+            if (-not $targetPath.StartsWith($rootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+                throw "Unsafe path traversal in Flutter ZIP entry: $entryName"
+            }
+
+            $isDirectory = $entryName.EndsWith('/') -or
+                           $entryName.EndsWith('\') -or
+                           [string]::IsNullOrEmpty([string]$entry.Name)
+            if ($isDirectory) {
+                New-Item -ItemType Directory -Path $targetPath -Force | Out-Null
+                continue
+            }
+
+            $parentPath = [System.IO.Path]::GetDirectoryName($targetPath)
+            New-Item -ItemType Directory -Path $parentPath -Force | Out-Null
+
+            $inputStream = $null
+            $outputStream = $null
+            try {
+                $inputStream = $entry.Open()
+                $outputStream = [System.IO.File]::Open(
+                    $targetPath,
+                    [System.IO.FileMode]::CreateNew,
+                    [System.IO.FileAccess]::Write,
+                    [System.IO.FileShare]::None
+                )
+                $inputStream.CopyTo($outputStream)
+                $extractedFiles++
+            } catch {
+                throw "Could not extract Flutter ZIP entry '$entryName': $($_.Exception.Message)"
+            } finally {
+                if ($outputStream) { $outputStream.Dispose() }
+                if ($inputStream) { $inputStream.Dispose() }
+            }
+        }
+    } catch {
+        throw "Flutter ZIP extraction failed: $($_.Exception.Message)"
+    } finally {
+        if ($archive) { $archive.Dispose() }
+    }
+
+    Write-Host "[Flutter ZIP] Extracted $extractedFiles files. Optional directories are not required unless present in the archive."
+    return $extractedFiles
 }
 
 function Install-RafiqFlutterStable {
