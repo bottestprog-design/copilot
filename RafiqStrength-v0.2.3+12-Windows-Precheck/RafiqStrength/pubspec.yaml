@@ -1,0 +1,24 @@
+name: rafiq_strength
+description: تطبيق رفيق القوة المحلي لإدارة خطط التدريب وسجل الجلسات.
+publish_to: none
+version: 0.2.3+12
+
+environment:
+  sdk: '>=3.14.3 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  path: ^1.9.1
+  crypto: ^3.0.6
+  path_provider: ^2.1.5
+  sqflite_common_ffi: ^2.4.8
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
