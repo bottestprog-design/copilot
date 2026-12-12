@@ -1,93 +1,37 @@
-# COPILOT_HANDOFF — Rafiq Strength
+# Current Status
 
-**Project version:** 0.2.3+12  
-**Incident:** Flutter 3.50.3 ZIP extraction failure  
-**Scope:** Fix only the first confirmed Windows setup blocker. No redesign or unrelated refactoring.
+Flutter ZIP extraction fix is committed on `main`. The Flutter installer now uses the .NET ZIP extractor; MinGit extraction remains unchanged. No post-fix Windows run has been recorded.
 
-## Current Status
+# Last Verified Success
 
-- Windows execution confirmed that Git 2.56.1.windows.2 works.
-- Flutter release metadata and the Flutter 3.50.3 ZIP downloaded successfully.
-- Setup stopped during Flutter ZIP extraction, before flutter pub get.
-- The failing Expand-Archive call in tool/toolchain.ps1 has been replaced with a focused .NET ZIP extractor.
-- A PowerShell 5.1 regression test has been added for an archive that deliberately has no flutter/.agents directory.
+Before the fix, Windows confirmed Git 2.56.1.windows.2 and successfully downloaded Flutter 3.50.3 release metadata and ZIP. Repository read-back confirms the patch and regression test are committed; this is not a Windows execution test.
 
-## What Was Fixed
+# First Current Blocker
 
-1. tool/toolchain.ps1
-   - Added Expand-RafiqFlutterArchive.
-   - The helper creates destination and parent directories only when needed by actual archive entries.
-   - An absent optional directory such as .agents is ignored naturally; it is not checked as a required path.
-   - Rooted paths and archive entries that resolve outside the extraction destination are rejected.
-   - Changed only the Flutter SDK extraction call. The existing flutter\bin\flutter.bat validation and installation/move logic remain.
+The post-fix PowerShell regression test has not yet been run on the target Windows machine. `flutter pub get` has not been reached.
 
-2. tool/test_flutter_archive_extraction.ps1
-   - Creates a small ZIP fixture with nested paths and no .agents entry.
-   - Calls the same production extractor.
-   - Verifies the Flutter batch file and nested file are extracted successfully.
-   - Exits non-zero with a readable message on failure.
+# Files Modified
 
-3. FAILURE_REPORT.md
-   - Records the supplied Windows error, failing command, stack, confirmed pre-failure state, root cause, and focused fix.
+- `tool/toolchain.ps1`
 
-## Build Status
+# Build Progress
 
-**Not yet confirmed.** The supplied run failed before dependency resolution. No new Windows execution result has been provided after this source patch.
+- Flutter ZIP download: previously succeeded.
+- Flutter ZIP extraction: patched; Windows rerun pending.
+- `flutter pub get`: not reached.
+- `flutter analyze`, `flutter test`, `flutter build windows --release`: not reached.
+- EXE: not generated or verified.
 
-## EXE Verification
+# Next Required Step
 
-- No EXE generation is claimed.
-- Expected path remains build\windows\x64\runner\Release\rafiq_strength.exe.
-- Do not claim success until the EXE exists physically and is launched on Windows.
+On Windows PowerShell 5.1, from the project root run:
 
-## Runtime Verification
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tool\test_flutter_archive_extraction.ps1
+```
 
-- No post-patch application startup, SQLite, installer, or desktop shortcut verification has been performed.
-- These remain downstream checks and are not to be attempted until the pipeline reaches a successful Release build.
+If it exits 0, run `SETUP-AND-BUILD.bat` once and capture the first failing step from the newest build log.
 
-## Remaining Problems
+# Questions For Copilot
 
-- The focused extraction regression test must be run on Windows PowerShell 5.1.
-- Flutter extraction must be rerun against the downloaded Flutter 3.50.3 archive.
-- After extraction, the pipeline must reach and complete flutter pub get.
-- All later steps remain unverified.
-
-The BITS warning in the supplied log (RetryInterval 30 below the minimum of 60) remains a non-fatal warning because the HTTPS fallback completed both downloads. It was intentionally not changed in this narrowly scoped fix.
-
-## Build Instructions
-
-From the project root on Windows 10/11 x64:
-
-1. Run the focused regression test:
-   powershell -NoProfile -ExecutionPolicy Bypass -File .\tool\test_flutter_archive_extraction.ps1
-2. Expected result: exit code 0 and two PASS messages.
-3. Run SETUP-AND-BUILD.bat.
-4. Confirm the log reaches flutter pub get.
-5. If another step fails, stop and capture the exact command, exit code, and newest build log under:
-   %LOCALAPPDATA%\RafiqStrength\Tools\logs\build-*.log
-
-Do not delete the downloaded Flutter ZIP; the existing installer should reuse the verified archive.
-
-## Output Files
-
-- Regression test: tool\test_flutter_archive_extraction.ps1
-- Flutter extractor: tool\toolchain.ps1
-- Build log: %LOCALAPPDATA%\RafiqStrength\Tools\logs\build-*.log
-- Expected later Release EXE: build\windows\x64\runner\Release\rafiq_strength.exe
-
-## Next Action
-
-Run tool\test_flutter_archive_extraction.ps1 on the target Windows machine, then rerun SETUP-AND-BUILD.bat to reach flutter pub get.
-
-## Full Technical Handoff
-
-The previous failure was not a Flutter/Dart compile error or dependency-resolution error. It occurred while Install-RafiqFlutterStable extracted the already-downloaded SDK ZIP. Do not modify Dart files, dependency versions, Visual Studio detection, Git setup, PATH logic, installer, or shortcut code for this incident.
-
-The production extractor now uses .NET ZIP entries rather than Expand-Archive. For every entry it normalizes the relative path, rejects absolute/drive-qualified paths, resolves the final path, verifies that it remains under the extraction root, and creates parent directories only for entries that exist. This avoids requiring any optional directory to exist when the ZIP does not contain it.
-
-The regression fixture intentionally includes:
-- flutter/bin/flutter.bat
-- flutter/packages/flutter_tools/README.txt
-- no flutter/.agents directory
-
-If the regression test passes but the real archive extraction fails, capture the new exception and full build log. Fix only that first new error. After the SDK extraction succeeds, the immediate target is flutter pub get; do not jump ahead or report build success before subsequent commands actually pass.
+After the regression test result is available, continue from that result only. If it passes, rerun the existing build pipeline and report the exact next failing command, exit code, and log excerpt. Do not change unrelated files.
