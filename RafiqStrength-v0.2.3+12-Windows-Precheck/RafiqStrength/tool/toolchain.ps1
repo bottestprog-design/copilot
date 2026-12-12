@@ -169,7 +169,7 @@ function Ensure-RafiqGit {
             throw "A previous MinGit extraction folder exists and was preserved: $stageRoot"
         }
         try {
-            Expand-RafiqFlutterArchive -ArchivePath $archivePath -DestinationPath $stageRoot | Out-Null
+            Expand-Archive -LiteralPath $archivePath -DestinationPath $stageRoot
             if (-not (Test-Path -LiteralPath (Join-Path $stageRoot 'cmd\git.exe') -PathType Leaf)) {
                 throw 'The verified MinGit archive did not contain cmd\git.exe.'
             }
@@ -405,7 +405,7 @@ function Install-RafiqFlutterStable {
         throw "A previous Flutter extraction folder exists and was preserved: $stageRoot"
     }
     try {
-        Expand-Archive -LiteralPath $archivePath -DestinationPath $stageRoot
+        Expand-RafiqFlutterArchive -ArchivePath $archivePath -DestinationPath $stageRoot | Out-Null
         $stagedFlutter = Join-Path $stageRoot 'flutter'
         if (-not (Test-Path -LiteralPath (Join-Path $stagedFlutter 'bin\flutter.bat') -PathType Leaf)) {
             throw 'The Flutter archive did not contain the expected bin\flutter.bat file.'
