@@ -1,42 +1,44 @@
 # Current Status
 
-The first .agents extraction failure is resolved and the Windows regression test passed. The next Windows run exposed a new blocker: a deeply nested Flutter ZIP entry exceeds the traditional MAX_PATH handling used by the extractor. The extractor is now changed to use Win32 extended-length paths for Flutter files.
+The .agents extraction fix passed on the user's Windows machine. A subsequent run exposed a deeper Flutter archive path failure. The Flutter extractor now uses Win32 extended-length path APIs.
 
 # Last Verified Success
 
-The previous Windows regression test passed before this long-path patch. Git and Flutter 3.50.3 download/extraction initialization had succeeded up to the long-entry failure. The new long-path regression test is committed but not yet run on Windows.
+The prior Windows regression test passed, confirming missing .agents is tolerated. The long-path change is committed and verified in GitHub source read-back, but has not yet run on Windows.
 
 # First Current Blocker
 
-The extended-length ZIP extractor and its new deep-path regression test need a Windows PowerShell 5.1 execution. flutter pub get has not yet been reached.
+The new deep-path regression test needs to pass on Windows PowerShell 5.1. flutter pub get has not yet been reached.
 
 # Files Modified
 
 - tool/toolchain.ps1
 - tool/test_flutter_archive_extraction.ps1
 - FAILURE_REPORT.md
-- DOWNLOAD_PACKAGE.md
 - COPILOT_HANDOFF.md
+- DOWNLOAD_PACKAGE.md
 
 # Build Progress
 
-- Missing .agents handling: passed on Windows in the previous regression run.
-- Deep Flutter ZIP path: patched; new regression test pending.
-- ZIP path traversal: retained and added to the regression test.
+- Missing .agents: passed in the previous Windows regression test.
+- Deep Flutter ZIP entry: patched with Win32 extended-length paths; runtime test pending.
+- Traversal protection: retained and included in the test.
 - MinGit extraction: unchanged.
-- flutter pub get / analyze / test / Windows release build: not reached.
+- flutter pub get / analyze / test / Windows Release build: not reached.
 - EXE: not generated or verified.
 
 # Next Required Step
 
 Run from the project root on Windows PowerShell 5.1:
 
-    powershell -NoProfile -ExecutionPolicy Bypass -File .\tool\test_flutter_archive_extraction.ps1
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tool\test_flutter_archive_extraction.ps1
+```
 
-If all four [PASS] messages appear, rerun SETUP-AND-BUILD.bat. Stop at the first new failing command and preserve the newest build log.
+If it passes, run `SETUP-AND-BUILD.bat` and continue until the log confirms `flutter pub get` completed with exit code 0.
 
 # Questions For Copilot
 
-- Verify the long-path regression test exits 0 on Windows PowerShell 5.1.
-- If it passes, rerun SETUP-AND-BUILD.bat and continue until flutter pub get completes; report its exact exit code and log line.
-- If extraction fails again, provide the exact failing ZIP entry and Win32 error code before changing the extractor.
+- Verify that the long-path regression test passes on Windows PowerShell 5.1.
+- If it passes, rerun the existing Setup pipeline and report the exact `flutter pub get` command, exit code, and log excerpt.
+- If extraction fails again, report the exact ZIP entry and Win32 error code; do not modify unrelated files.
