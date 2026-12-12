@@ -7,6 +7,27 @@ if ([string]::IsNullOrWhiteSpace([string]$env:LOCALAPPDATA)) {
 
 . (Join-Path $PSScriptRoot 'toolchain.ps1')
 
+$toolchainSourcePath = Join-Path $PSScriptRoot 'toolchain.ps1'
+$toolchainSource = Get-Content -LiteralPath $toolchainSourcePath -Raw
+$flutterInstallerBlock = [regex]::Match(
+    $toolchainSource,
+    '(?s)function Install-RafiqFlutterStable\s*\{.*?(?=\r?\nfunction Initialize-RafiqToolchain)'
+)
+if (-not $flutterInstallerBlock.Success -or
+    -not $flutterInstallerBlock.Value.Contains('Expand-RafiqFlutterArchive') -or
+    $flutterInstallerBlock.Value.Contains('Expand-Archive -LiteralPath $archivePath')) {
+    throw 'Regression test failed: the Flutter installer must use Expand-RafiqFlutterArchive, not Expand-Archive.'
+}
+
+$gitInstallerBlock = [regex]::Match(
+    $toolchainSource,
+    '(?s)function Ensure-RafiqGit\s*\{.*?(?=\r?\nfunction Find-RafiqFlutter)'
+)
+if (-not $gitInstallerBlock.Success -or
+    -not $gitInstallerBlock.Value.Contains('Expand-Archive -LiteralPath $archivePath')) {
+    throw 'Regression test failed: MinGit extraction must remain unchanged by this Flutter-only fix.'
+}
+
 $testRoot = Join-Path $env:LOCALAPPDATA ('RafiqStrength\Temp\flutter-zip-regression-' + [Guid]::NewGuid().ToString('N'))
 $archivePath = Join-Path $testRoot 'fixture.zip'
 $extractPath = Join-Path $testRoot 'extract'
