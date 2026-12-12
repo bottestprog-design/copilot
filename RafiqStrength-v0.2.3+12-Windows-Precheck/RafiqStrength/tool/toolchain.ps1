@@ -267,10 +267,9 @@ function Test-RafiqFlutterSdk {
 
 function Expand-RafiqFlutterArchive {
     <#
-      Extract the Flutter ZIP without relying on PowerShell Expand-Archive's handling
-      of optional/empty directory records. Parent folders are created only as entries
-      require them, so an absent optional folder (including .agents) is not an error.
-      Every resolved target is constrained to DestinationPath to reject ZIP path traversal.
+      Extract Flutter archives through Win32 extended-length path APIs.
+      This supports deep paths beyond MAX_PATH while retaining strict ZIP path
+      validation. Optional directory records (including .agents) are not required.
     #>
     param(
         [Parameter(Mandatory = $true)][string]$ArchivePath,
@@ -284,15 +283,107 @@ function Expand-RafiqFlutterArchive {
     try {
         Add-Type -AssemblyName System.IO.Compression -ErrorAction Stop
         Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction Stop
+
+        if (-not ('RafiqStrength.LongPathZipNative' -as [type])) {
+            Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.IO;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+
+namespace RafiqStrength {
+    public static class LongPathZipNative {
+        private const uint GenericWrite = 0x40000000;
+        private const uint CreateNew = 1;
+        private const uint FileAttributeNormal = 0x00000080;
+        private const uint DirectoryAttribute = 0x00000010;
+        private const uint InvalidFileAttributes = 0xFFFFFFFF;
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "CreateDirectoryW")]
+        private static extern bool CreateDirectoryNative(string path, IntPtr securityAttributes);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "GetFileAttributesW")]
+        private static extern uint GetFileAttributesNative(string path);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "CreateFileW")]
+        private static extern SafeFileHandle CreateFileNative(
+            string fileName, uint desiredAccess, uint shareMode, IntPtr securityAttributes,
+            uint creationDisposition, uint flagsAndAttributes, IntPtr templateFile);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "DeleteFileW")]
+        private static extern bool DeleteFileNative(string fileName);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "RemoveDirectoryW")]
+        private static extern bool RemoveDirectoryNative(string path);
+
+        public static void EnsureDirectory(string path) {
+            if (CreateDirectoryNative(path, IntPtr.Zero)) return;
+            int error = Marshal.GetLastWin32Error();
+            if (error == 183) {
+                uint attributes = GetFileAttributesNative(path);
+                if (attributes != InvalidFileAttributes && (attributes & DirectoryAttribute) != 0) return;
+            }
+            throw new Win32Exception(error, "CreateDirectoryW failed for: " + path);
+        }
+
+        public static FileStream CreateNewFileStream(string path) {
+            SafeFileHandle handle = CreateFileNative(
+                path, GenericWrite, 0, IntPtr.Zero, CreateNew, FileAttributeNormal, IntPtr.Zero);
+            if (handle == null || handle.IsInvalid) {
+                int error = Marshal.GetLastWin32Error();
+                if (handle != null) handle.Dispose();
+                throw new Win32Exception(error, "CreateFileW failed for: " + path);
+            }
+            try {
+                return new FileStream(handle, FileAccess.Write, 1024 * 1024, false);
+            } catch {
+                handle.Dispose();
+                throw;
+            }
+        }
+
+        public static bool FileExists(string path) {
+            uint attributes = GetFileAttributesNative(path);
+            return attributes != InvalidFileAttributes && (attributes & DirectoryAttribute) == 0;
+        }
+
+        public static void DeleteFileIfExists(string path) {
+            if (DeleteFileNative(path)) return;
+            int error = Marshal.GetLastWin32Error();
+            if (error == 2 || error == 3) return;
+            throw new Win32Exception(error, "DeleteFileW failed for: " + path);
+        }
+
+        public static void RemoveDirectoryIfEmpty(string path) {
+            if (RemoveDirectoryNative(path)) return;
+            int error = Marshal.GetLastWin32Error();
+            if (error == 2 || error == 3 || error == 145) return;
+            throw new Win32Exception(error, "RemoveDirectoryW failed for: " + path);
+        }
+    }
+}
+'@ -ErrorAction Stop | Out-Null
+        }
     } catch {
-        throw "Windows .NET ZIP support could not be loaded: $($_.Exception.Message)"
+        throw "Windows long-path ZIP support could not be initialized: $($_.Exception.Message)"
     }
 
-    $rootPath = [System.IO.Path]::GetFullPath($DestinationPath)
-    New-Item -ItemType Directory -Path $rootPath -Force | Out-Null
-    $rootPrefix = $rootPath.TrimEnd([char[]]@('\', '/')) + '\'
+    $rootPath = [System.IO.Path]::GetFullPath($DestinationPath).TrimEnd([char[]]@('\', '/'))
+    if ([string]::IsNullOrWhiteSpace($rootPath)) {
+        throw 'Flutter extraction destination resolved to an empty path.'
+    }
+
+    if ($rootPath.StartsWith('\\')) {
+        $longRootPath = '\\?\UNC\' + $rootPath.Substring(2)
+    } else {
+        $longRootPath = '\\?\' + $rootPath
+    }
+
+    [RafiqStrength.LongPathZipNative]::EnsureDirectory($longRootPath)
     $archive = $null
     $extractedFiles = 0
+    $invalidNameChars = [System.IO.Path]::GetInvalidFileNameChars()
 
     try {
         $archive = [System.IO.Compression.ZipFile]::OpenRead($ArchivePath)
@@ -300,40 +391,49 @@ function Expand-RafiqFlutterArchive {
             $entryName = [string]$entry.FullName
             if ([string]::IsNullOrWhiteSpace($entryName)) { continue }
 
-            $relativePath = $entryName.Replace('/', '\')
-            if ($relativePath.StartsWith('\') -or
-                [System.IO.Path]::IsPathRooted($relativePath) -or
-                $relativePath.Contains(':')) {
-                throw "Unsafe absolute path in Flutter ZIP: $entryName"
+            $isDirectory = $entryName.EndsWith('/') -or $entryName.EndsWith('\')
+            $relativePath = $entryName.Replace('/', '\').TrimEnd([char]'\')
+            if ([string]::IsNullOrWhiteSpace($relativePath)) { continue }
+
+            if ($relativePath.StartsWith('\') -or $relativePath.Contains(':')) {
+                throw "Unsafe absolute or drive-qualified path in Flutter ZIP entry: $entryName"
             }
 
-            $targetPath = [System.IO.Path]::GetFullPath((Join-Path $rootPath $relativePath))
-            if (-not $targetPath.StartsWith($rootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
-                throw "Unsafe path traversal in Flutter ZIP entry: $entryName"
+            $segments = @($relativePath.Split([char]'\'))
+            foreach ($segment in $segments) {
+                if ([string]::IsNullOrEmpty($segment) -or $segment -eq '.' -or $segment -eq '..') {
+                    throw "Unsafe path component in Flutter ZIP entry: $entryName"
+                }
+                if ($segment.IndexOfAny($invalidNameChars) -ge 0) {
+                    throw "Invalid Windows filename component in Flutter ZIP entry: $entryName"
+                }
             }
 
-            $isDirectory = $entryName.EndsWith('/') -or
-                           $entryName.EndsWith('\') -or
-                           [string]::IsNullOrEmpty([string]$entry.Name)
+            $targetPath = $longRootPath + '\' + ($segments -join '\')
+            if ($targetPath.Length -gt 32760) {
+                throw "Flutter ZIP entry exceeds the Windows extended-path limit: $entryName"
+            }
+
+            $currentPath = $longRootPath
             if ($isDirectory) {
-                New-Item -ItemType Directory -Path $targetPath -Force | Out-Null
+                foreach ($segment in $segments) {
+                    $currentPath += '\' + $segment
+                    [RafiqStrength.LongPathZipNative]::EnsureDirectory($currentPath)
+                }
                 continue
             }
 
-            $parentPath = [System.IO.Path]::GetDirectoryName($targetPath)
-            New-Item -ItemType Directory -Path $parentPath -Force | Out-Null
+            for ($index = 0; $index -lt ($segments.Count - 1); $index++) {
+                $currentPath += '\' + $segments[$index]
+                [RafiqStrength.LongPathZipNative]::EnsureDirectory($currentPath)
+            }
 
             $inputStream = $null
             $outputStream = $null
             try {
                 $inputStream = $entry.Open()
-                $outputStream = [System.IO.File]::Open(
-                    $targetPath,
-                    [System.IO.FileMode]::CreateNew,
-                    [System.IO.FileAccess]::Write,
-                    [System.IO.FileShare]::None
-                )
-                $inputStream.CopyTo($outputStream)
+                $outputStream = [RafiqStrength.LongPathZipNative]::CreateNewFileStream($targetPath)
+                $inputStream.CopyTo($outputStream, 1048576)
                 $extractedFiles++
             } catch {
                 throw "Could not extract Flutter ZIP entry '$entryName': $($_.Exception.Message)"
@@ -348,7 +448,7 @@ function Expand-RafiqFlutterArchive {
         if ($archive) { $archive.Dispose() }
     }
 
-    Write-Host "[Flutter ZIP] Extracted $extractedFiles files. Optional directories are not required unless present in the archive."
+    Write-Host "[Flutter ZIP] Extracted $extractedFiles files using extended-length paths. Optional directories are not required unless present in the archive."
     return $extractedFiles
 }
 
