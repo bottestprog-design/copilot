@@ -29,7 +29,7 @@ if (-not $gitInstallerBlock.Success -or
 }
 
 if (-not $toolchainSource.Contains('CreateFileW') -or
-    -not $toolchainSource.Contains('\\\\?\UNC\')) {
+    -not $toolchainSource.Contains('\\?\UNC\')) {
     throw 'Regression test failed: Flutter extractor must use Win32 extended-length path support.'
 }
 
